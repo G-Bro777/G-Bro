@@ -56,7 +56,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </head>
 <body>
 <div id="err"><span id="errT"></span><button id="errX" aria-label="Schließen">×</button></div>
-<div id="top"><div id="brand">G-<b>Bro</b></div><div id="brainTag">Rohling</div></div>
+<div id="top"><div id="brand">G-<b>Bro</b> <small style="font-size:11px;color:var(--mute);font-weight:400">v2</small></div><div id="brainTag">Rohling</div></div>
 
 <div id="stage">
   <div id="ava">
@@ -123,7 +123,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   </select>
   <div id="localBox">
     <label for="sSize">Rohling-Größe</label>
-    <select id="sSize"><option value="mittel">Mittel (schlauer, ca. 1 GB)</option><option value="klein">Klein (schneller, ca. 0,4 GB)</option></select>
+    <select id="sSize"><option value="klein">Klein (stabil auf dem iPhone, ca. 0,4 GB)</option><option value="mittel">Mittel (schlauer, kann auf dem iPhone abstürzen)</option></select>
     <div class="hint">Wird beim ersten Start einmalig heruntergeladen, am besten im WLAN.</div>
   </div>
   <div id="groqBox">
@@ -169,11 +169,12 @@ const store = {
   set(k, v){ try{ localStorage.setItem('gbro_'+k, JSON.stringify(v)); }catch(e){} }
 };
 const cfg = {
-  brain: store.get('brain','local'), size: store.get('size','mittel'), key: store.get('key',''),
+  brain: store.get('brain','local'), size: store.get('v',1) >= 2 ? store.get('size','klein') : 'klein', key: store.get('key',''),
   gmodel: store.get('gmodel','groq/compound'), voice: store.get('voice',''), rate: store.get('rate',1.05),
   prompt: store.get('prompt', DEFAULT_PROMPT)
 };
 
+store.set('v', 2); store.set('size', cfg.size);
 let state = 'idle', micOn = true, history = [], engine = null, engineId = '', rec = null, camStream = null, started = false;
 const ava = $('#ava'), statusEl = $('#status'), sub = $('#sub');
 
@@ -281,7 +282,7 @@ async function ensureEngine(){
     engine = await webllm.CreateMLCEngine(engineId, { initProgressCallback: r => {
       $('#bar i').style.width = Math.round((r.progress||0)*100) + '%';
       sub.textContent = 'Rohling lädt … ' + Math.round((r.progress||0)*100) + ' %';
-    }});
+    }}, { context_window_size: 1024, prefill_chunk_size: 256 });
   }catch(e){
     if(cfg.size !== 'klein'){ cfg.size = 'klein'; store.set('size','klein'); sub.textContent = 'Zu groß fürs Handy, ich nehme den kleinen Rohling …'; return ensureEngine(); }
     throw e;
@@ -291,7 +292,7 @@ async function ensureEngine(){
 }
 async function askLocal(msgs){
   const eng = await ensureEngine();
-  const r = await eng.chat.completions.create({ messages: msgs, temperature: 0.8, max_tokens: 120 });
+  const r = await eng.chat.completions.create({ messages: [msgs[0]].concat(msgs.slice(1).slice(-6)), temperature: 0.8, max_tokens: 80 });
   return r.choices[0].message.content || '';
 }
 
